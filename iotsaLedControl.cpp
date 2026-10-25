@@ -19,8 +19,9 @@ void IotsaLedControlMod::setup() {
 
 void IotsaLedControlMod::lateSetup() {
   IotsaLedMod::lateSetup();
-  // PUT only: there is nothing to GET.
-  api.setup("led", false, true);
+  // GET as well, because that is what gives the module its page, /led. The
+  // API has nothing to GET: /api/led returns {}.
+  api.setup("led", true, true);
 }
 
 // A PUT starts a flash. Everything is optional: {} flashes white for a second.
