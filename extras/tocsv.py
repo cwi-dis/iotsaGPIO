@@ -1,12 +1,13 @@
-"""Simple program to do timed reads from all configured iotsaSimpleIO input
+#!/usr/bin/env python3
+"""Simple program to do timed reads from all configured iotsaGPIO input
 ports and generate a CSV file.
 """
 import argparse
+import csv
+import json
 import sys
 import time
-import urllib
-import json
-import csv
+import urllib.request
 
 class SimpleIOReader:
     def __init__(self, url, interval=1, count=None, unixtime=False, reportErrors=False, ignoreErrors=False):
@@ -37,14 +38,16 @@ class SimpleIOReader:
             
     def processOne(self):
         try:
-            fp = urllib.urlopen(self.url)
-        except IOError as e:
+            fp = urllib.request.urlopen(self.url)
+        except OSError as e:
             return self.reportError(str(e))
         try:
             jsonData = fp.read()
-        except IOError as e:
+        except OSError as e:
             return self.reportError(str(e))
-        if fp.code != 200:
+        finally:
+            fp.close()
+        if fp.status != 200:
             return self.reportError(jsonData)
         try:
             data = json.loads(jsonData)
@@ -58,21 +61,21 @@ class SimpleIOReader:
         return True
         
     def reportError(self, error):
-        if self.reportError and self.csvOutput:
+        if self.reportErrors and self.csvOutput:
             data = {'error' : error}
             if self.unixtime:
                 data['unixtime'] = time.time()
             self.reportData(data)
             return True
-        print >> sys.stderr, '%s: %s' % (sys.argv[0], error)
-        if self.reportError or self.ignoreError:
+        print('%s: %s' % (sys.argv[0], error), file=sys.stderr)
+        if self.reportErrors or self.ignoreErrors:
             return True
         return False
         
     def reportData(self, data):
         if not self.csvOutput:
             # First record. Create writer.
-            keylist = data.keys()
+            keylist = list(data.keys())
             if 'unixtime' in keylist: keylist.remove('unixtime')
             if 'error' in keylist: keylist.remove('error')
             keylist.sort()
@@ -89,9 +92,9 @@ class SimpleIOReader:
         sys.stdout.flush()
                 
 def main():
-    parser = argparse.ArgumentParser(description="Produce CSV file from iotsaSimpleIO readings")
-    parser.add_argument('-H', '--host', dest='host', action='store', default=None, metavar='hostname', help='iotsaSimpleIO host')
-    parser.add_argument('--url', dest='url', action='store', default=None, metavar='URL', help='iotsaSimpleIO URL (default: based on --host)')
+    parser = argparse.ArgumentParser(description="Produce CSV file from iotsaGPIO readings")
+    parser.add_argument('-H', '--host', dest='host', action='store', default=None, metavar='hostname', help='iotsaGPIO host')
+    parser.add_argument('--url', dest='url', action='store', default=None, metavar='URL', help='iotsaGPIO URL (default: based on --host)')
     parser.add_argument('-i', '--interval', dest='interval', action='store', type=float, default=1, help='Interval in seconds between reads (default: 1s)')
     parser.add_argument('-c', '--count', dest='count', action='store', type=int, help='Stop after reading this many records')
     parser.add_argument('-u', '--unixtime', dest='unixtime', action='store_true', help='Store unix reception timestamp in each record')
@@ -101,9 +104,9 @@ def main():
     if args.url:
         url = args.url
     elif args.host:
-        url = 'http://%s/api' % args.host
+        url = 'http://%s/api/io' % args.host
     else:
-        print >>sys.stderr, "%s: one of --host or --url must be specified" % sys.argv[0]
+        print("%s: one of --host or --url must be specified" % sys.argv[0], file=sys.stderr)
         sys.exit(2)
     r = SimpleIOReader(url, args.interval, args.count, args.unixtime, args.reportErrors, args.ignoreErrors)
     ok = r.run()
